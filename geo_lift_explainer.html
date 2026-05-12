@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geo Lift Tests — Discord GTM DS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --discord: #5865F2;
+  --discord-light: #7983f5;
+  --exposed: #5865F2;
+  --exposed-bg: #eef0fe;
+  --holdout: #F59E0B;
+  --holdout-bg: #fef3c7;
+  --lift: #EF4444;
+  --lift-bg: #fee2e2;
+  --bg: #f8f7f5;
+  --surface: #ffffff;
+  --border: #e5e3de;
+  --text: #1a1917;
+  --muted: #6b6962;
+  --mono: 'DM Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+}
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* ── HEADER ── */
+header {
+  background: var(--discord);
+  color: white;
+  padding: 40px 48px 36px;
+  position: relative;
+  overflow: hidden;
+}
+header::after {
+  content: '';
+  position: absolute;
+  right: -60px; top: -60px;
+  width: 300px; height: 300px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.05);
+}
+.header-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin-bottom: 10px;
+}
+header h1 {
+  font-size: clamp(22px, 4vw, 32px);
+  font-weight: 600;
+  line-height: 1.2;
+  margin-bottom: 10px;
+}
+header p {
+  font-size: 15px;
+  opacity: 0.82;
+  max-width: 560px;
+}
+.big-q {
+  display: inline-block;
+  background: rgba(255,255,255,0.13);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 8px;
+  padding: 12px 18px;
+  margin-top: 20px;
+  font-size: 16px;
+  font-style: italic;
+  max-width: 560px;
+}
+
+/* ── TABS ── */
+.tabs-wrapper {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 48px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.tabs {
+  display: flex;
+  gap: 0;
+}
+.tab-btn {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 16px 20px 14px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+  white-space: nowrap;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--discord); border-bottom-color: var(--discord); }
+
+/* ── MAIN ── */
+main { max-width: 960px; margin: 0 auto; padding: 40px 48px 80px; }
+
+.tab-panel { display: none; }
+.tab-panel.active { display: block; animation: fadeIn .2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ── SECTION HEADING ── */
+.section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--discord);
+  margin-bottom: 8px;
+}
+h2 { font-size: 22px; font-weight: 600; line-height: 1.3; margin-bottom: 12px; }
+.lead { font-size: 15px; color: var(--muted); margin-bottom: 32px; max-width: 640px; }
+
+/* ── MAP ── */
+#map-container svg { border-radius: 12px; display: block; }
+.map-legend {
+  display: flex; gap: 20px; margin-bottom: 16px; font-size: 13px; color: var(--muted);
+}
+.legend-item { display: flex; align-items: center; gap: 8px; }
+.legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+.map-note { font-size: 12px; color: var(--muted); margin-top: 12px; font-style: italic; }
+
+/* ── CHART ── */
+.chart-wrap { position: relative; width: 100%; height: 340px; }
+
+/* ── DID TABLE ── */
+.did-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; }
+.metric-card {
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 20px;
+  border: 1px solid var(--border);
+}
+.metric-card .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.metric-card .value { font-size: 28px; font-weight: 600; }
+.metric-card .sub { font-size: 13px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+.metric-card.exposed .value { color: var(--exposed); }
+.metric-card.holdout .value { color: var(--holdout); }
+
+.lift-result {
+  background: #eef0fe;
+  border: 1.5px solid #c7cbfa;
+  border-radius: 12px;
+  padding: 20px 24px;
+  margin: 8px 0 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.lift-result .formula {
+  font-family: var(--mono);
+  font-size: 16px;
+  color: var(--discord);
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.lift-result .explanation { font-size: 14px; color: #3b3f8c; }
+
+.note-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--discord);
+  border-radius: 0 8px 8px 0;
+  padding: 14px 18px;
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 16px;
+}
+.note-box strong { color: var(--text); }
+
+/* ── FLAGS ── */
+.flags-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 24px; }
+@media (max-width: 700px) { .flags-grid { grid-template-columns: 1fr; } .did-grid { grid-template-columns: 1fr; } }
+.flag-card { border-radius: 12px; padding: 20px; border: 1px solid transparent; }
+.flag-card.green { background: #f0fdf4; border-color: #bbf7d0; }
+.flag-card.yellow { background: #fffbeb; border-color: #fde68a; }
+.flag-card.red { background: #fff1f2; border-color: #fecdd3; }
+.flag-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.flag-emoji { font-size: 20px; }
+.flag-title { font-size: 14px; font-weight: 600; }
+.flag-card.green .flag-title { color: #166534; }
+.flag-card.yellow .flag-title { color: #92400e; }
+.flag-card.red .flag-title { color: #9f1239; }
+.flag-list { list-style: none; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.flag-list li { display: flex; gap: 8px; align-items: flex-start; line-height: 1.5; }
+.flag-list li::before { content: '—'; flex-shrink: 0; opacity: 0.5; }
+.flag-card.green .flag-list { color: #166534; }
+.flag-card.yellow .flag-list { color: #78350f; }
+.flag-card.red .flag-list { color: #9f1239; }
+
+/* ── DATA TABLE ── */
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 20px 0; }
+th { text-align: left; padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--border); font-weight: 500; font-size: 13px; color: var(--muted); }
+td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+tr:last-child td { border-bottom: none; }
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: var(--mono);
+}
+.tag.blue { background: var(--exposed-bg); color: var(--exposed); }
+.tag.amber { background: var(--holdout-bg); color: #92400e; }
+.tag.green { background: #f0fdf4; color: #166534; }
+.tag.red { background: var(--lift-bg); color: #991b1b; }
+
+/* ── CHECKLIST ── */
+.checklist { list-style: none; display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+.checklist li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.check-icon { width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.check-icon.ok { background: #dcfce7; color: #16a34a; font-size: 11px; font-weight: 700; }
+.check-icon.warn { background: #fef3c7; color: #d97706; font-size: 11px; font-weight: 700; }
+
+/* ── FOOTER ── */
+footer {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 20px 48px;
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-label">Discord GTM Data Science · Sales Training</div>
+  <h1>Geo Lift Tests: How They Work</h1>
+  <p>A Sales guide covering what a geo lift test is, how to read the results, and when to offer one to a client.</p>
+  <div class="big-q">"Would these players have installed anyway, or did Discord specifically cause it?"</div>
+</header>
+
+<div class="tabs-wrapper">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('map')">① US market split</button>
+    <button class="tab-btn" onclick="switchTab('chart')">② Lift over time</button>
+    <button class="tab-btn" onclick="switchTab('did')">③ The math (simply)</button>
+    <button class="tab-btn" onclick="switchTab('flags')">④ When to offer a test</button>
+    <button class="tab-btn" onclick="switchTab('hoyo')">⑤ Example design</button>
+    <button class="tab-btn" onclick="switchTab('options')">⑥ Measurement options</button>
+  </div>
+</div>
+
+<main>
+
+<!-- ── TAB 1: MAP ── -->
+<div id="tab-map" class="tab-panel active">
+  <p class="section-label">How the test is structured</p>
+  <h2>We split US markets into two groups</h2>
+  <p class="lead">DMAs (TV market zones like "Los Angeles" or "Dallas") are divided before the campaign. Exposed markets run ads as normal. Holdout markets go dark so we have a real-world comparison group.</p>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:28px;">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px 18px;">
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">What is a DMA?</div>
+      <div style="font-size:13px;color:var(--text);line-height:1.6;">Designated Market Area — a geographic region defined by Nielsen that shares the same TV stations and media market. Think of it as a city and its surrounding suburbs grouped together as one media zone.</div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px 18px;">
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">How many DMAs in the US?</div>
+      <div style="font-size:13px;color:var(--text);line-height:1.6;">There are <strong>~210 DMAs</strong> covering the entire US. They range from large markets like New York and Los Angeles down to small rural zones. The top 25 DMAs alone cover roughly 50% of US households.</div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px 18px;">
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">Why DMAs and not states?</div>
+      <div style="font-size:13px;color:var(--text);line-height:1.6;">DMAs reflect real media consumption patterns more closely than state lines. A gamer in Northern New Jersey is in the New York DMA, not a New Jersey market. Using DMAs gives us cleaner, more accurate market boundaries for ad targeting and measurement.</div>
+    </div>
+  </div>
+  <div class="map-legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#5865F2;opacity:.75"></div><strong>Exposed (~80%)</strong> — Discord ads run normally</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#F59E0B;opacity:.8"></div><strong>Holdout (~20%)</strong> — Discord ads paused</div>
+  </div>
+  <div id="map-container"></div>
+  <p class="map-note">Showing ~210 Nielsen DMA boundaries (TV market zones). Hover over any market to see its name. Holdout markets are matched to exposed markets on gaming population and baseline install rates before the test starts.</p>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:32px;">
+    <div class="metric-card exposed">
+      <div class="label">Exposed group</div>
+      <div class="value">~80%</div>
+      <div class="sub">of US DMAs see Discord ads</div>
+    </div>
+    <div class="metric-card holdout">
+      <div class="label">Holdout group</div>
+      <div class="value">~20%</div>
+      <div class="sub">of US DMAs — ads paused</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── TAB 2: CHART ── -->
+<div id="tab-chart" class="tab-panel">
+  <p class="section-label">What we actually observe</p>
+  <h2>Both groups track together — then diverge</h2>
+  <p class="lead">In the pre-campaign period, exposed and holdout markets trend together (this validates the match is good). After launch, exposed markets accelerate. The gap that opens up is Discord's lift.</p>
+  <div style="display:flex;gap:20px;margin-bottom:16px;font-size:13px;color:var(--muted);flex-wrap:wrap;">
+    <span style="display:flex;align-items:center;gap:6px;"><span style="width:24px;height:3px;background:#5865F2;border-radius:2px;display:inline-block"></span>Exposed markets</span>
+    <span style="display:flex;align-items:center;gap:6px;"><span style="width:24px;height:3px;background:#F59E0B;border-radius:2px;display:inline-block;border-top:3px dashed #F59E0B;background:none;"></span>Holdout markets</span>
+    <span style="display:flex;align-items:center;gap:6px;"><span style="width:12px;height:12px;background:#fee2e2;border-radius:2px;display:inline-block;border:1px solid #fca5a5"></span>Incremental lift (the gap)</span>
+  </div>
+  <div class="chart-wrap">
+    <canvas id="liftChart" role="img" aria-label="Line chart showing both groups trending together before campaign launch on day 0, then exposed markets rising to 1200 while holdout stays around 1020, creating a lift gap of about 180 activations per day."></canvas>
+  </div>
+  <div class="note-box" style="margin-top:24px;">
+    <strong>Why the pre-period matters:</strong> If the two lines don't track together before the campaign starts, the match is bad and the test is invalid. This is why we need at least 2 weeks of pre-campaign data from the advertiser before we can run the analysis.
+  </div>
+</div>
+
+<!-- ── TAB 3: DiD ── -->
+<div id="tab-did" class="tab-panel">
+  <p class="section-label">Difference-in-Differences (DiD)</p>
+  <h2>Subtract the natural trend, keep only Discord's effect</h2>
+  <p class="lead">The holdout group shows us what would have happened without Discord. We subtract that natural trend from what exposed markets actually saw. What's left is Discord's causal contribution.</p>
+
+  <div class="did-grid">
+    <div class="metric-card exposed">
+      <div class="label">Exposed market (e.g. Los Angeles)</div>
+      <div class="value">+200<span style="font-size:16px;font-weight:400">/day</span></div>
+      <div class="sub">Pre: 1,000 → During: 1,200</div>
+    </div>
+    <div class="metric-card holdout">
+      <div class="label">Holdout market (e.g. Dallas)</div>
+      <div class="value">+20<span style="font-size:16px;font-weight:400">/day</span></div>
+      <div class="sub">Pre: 1,000 → During: 1,020</div>
+    </div>
+  </div>
+
+  <div class="lift-result">
+    <div>
+      <div class="formula">Lift = 200 − 20 = 180 incremental activations/day</div>
+      <div class="explanation">Dallas's +20 is the natural baseline trend — what would have happened anyway. Everything above that is Discord's contribution.</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>DMA</th><th>Group</th><th>Pre-campaign</th><th>During campaign</th><th>Change</th><th>Notes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Los Angeles</td>
+        <td><span class="tag blue">Exposed</span></td>
+        <td>1,000/day</td>
+        <td>1,200/day</td>
+        <td><strong>+200</strong></td>
+        <td style="color:var(--muted);font-size:13px;">Includes Discord's lift + natural growth</td>
+      </tr>
+      <tr>
+        <td>Dallas</td>
+        <td><span class="tag amber">Holdout</span></td>
+        <td>1,000/day</td>
+        <td>1,020/day</td>
+        <td>+20</td>
+        <td style="color:var(--muted);font-size:13px;">Natural baseline trend only</td>
+      </tr>
+      <tr>
+        <td colspan="4" style="text-align:right;font-weight:500;color:var(--discord);">Discord incremental lift →</td>
+        <td><span class="tag red">+180/day</span></td>
+        <td style="color:var(--muted);font-size:13px;">200 − 20 = causal effect</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note-box">
+    <strong>Why not just look at the exposed group alone?</strong> Without the holdout comparison, we can't tell if that +200 came from Discord, a game update, a holiday weekend, organic word-of-mouth, or another ad channel running at the same time. The holdout group isolates Discord's specific contribution.
+  </div>
+</div>
+
+<!-- ── TAB 4: FLAGS ── -->
+<div id="tab-flags" class="tab-panel">
+  <p class="section-label">Decision framework</p>
+  <h2>When to offer a geo lift test</h2>
+  <p class="lead">Not every campaign is a good candidate. A poorly designed test returns a null result — which is worse than no test, because it makes Discord look like it doesn't work even if the campaign performed well.</p>
+
+  <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:18px 22px;margin-bottom:24px;">
+    <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#166534;margin-bottom:8px;">Strongly recommended</div>
+    <div style="font-size:15px;font-weight:600;color:#166534;margin-bottom:6px;">Strongly recommended and default setup — gate earned impressions in holdout markets</div>
+    <div style="font-size:14px;color:#166534;line-height:1.6;margin-bottom:10px;">Discord can suppress organic Quest impressions in holdout DMAs by invalidating Quest links for users in those regions. If a player in a holdout market can still discover the Quest via a shared link, the control group is contaminated and the lift estimate will be undermeasured.</div>
+    <div style="font-size:14px;color:#166534;line-height:1.6;margin-bottom:10px;"><strong>Known tradeoff:</strong> Gating earned impressions in holdout markets will slightly reduce overall campaign performance metrics (total Quest completions, attributed installs) since ~20% of markets go fully dark. This is expected and acceptable — you are deliberately trading a small amount of short-term volume for a clean, defensible measurement.</div>
+    <div style="font-size:14px;color:#166534;line-height:1.6;"><strong>When to hold firm:</strong> Unless there is meaningful Discord revenue loss at stake, we should push to keep organic suppression in place. A contaminated control group produces a result we cannot stand behind — which is worse for the relationship than a slightly lower install count.</div>
+  </div>
+
+  <div class="flags-grid">
+    <div class="flag-card green">
+      <div class="flag-header">
+        <div class="flag-emoji">✅</div>
+        <div class="flag-title">Green light — proceed</div>
+      </div>
+      <ul class="flag-list">
+        <li>Discord is ~25-30%+ of in-market media spend</li>
+        <li>Advertiser provides daily DMA-level activation data (2+ weeks pre-campaign)</li>
+        <li>Advertiser agrees to gate both paid AND earned impressions in holdout</li>
+        <li>Campaign runs at least 2-3 weeks with meaningful budget</li>
+        <li>Clear, agreed-upon KPI defined before the test starts</li>
+      </ul>
+    </div>
+    <div class="flag-card yellow">
+      <div class="flag-header">
+        <div class="flag-emoji">⚠️</div>
+        <div class="flag-title">Yellow flag — caveat results</div>
+      </div>
+      <ul class="flag-list">
+        <li>Flight shorter than 3 weeks → frame results as directional only</li>
+        <li>Earned impressions not fully suppressed → lift is a conservative lower bound, not a clean causal read</li>
+        <li>Other media (SEM, paid social) running in holdout → may further understate Discord's contribution</li>
+      </ul>
+    </div>
+    <div class="flag-card red">
+      <div class="flag-header">
+        <div class="flag-emoji">🚫</div>
+        <div class="flag-title">Red flag — push back</div>
+      </div>
+      <ul class="flag-list">
+        <li>No pre-campaign DMA-level activation data → no valid baseline, test cannot run</li>
+        <li>Advertiser wants a quick turnaround or small budget → insufficient power to detect real lift; null result likely</li>
+        <li>Earned impressions won't be gated → control group is contaminated; results are not defensible</li>
+        <li>Discord is less than ~15% of in-market spend → effect too small to measure cleanly</li>
+      </ul>
+    </div>
+  </div>
+
+  <div style="margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+    <div class="note-box" style="border-left-color:#ef4444;margin-top:0;">
+      <strong>No baseline data?</strong> Without at least 2 weeks of pre-campaign DMA-level activation data from the advertiser, there is no valid comparison period. We cannot construct a matched control group, run DiD, or produce a defensible lift estimate. This is a hard stop — not a caveat.
+    </div>
+    <div class="note-box" style="border-left-color:#ef4444;margin-top:0;">
+      <strong>Quick / small-budget ask?</strong> Geo lift tests require sufficient impressions to move the needle in exposed markets, and enough time for that signal to clear the noise floor. A short flight or thin budget produces a null or directionally misleading result. Push back and offer 3P attribution or Quest engagement metrics instead.
+    </div>
+  </div>
+
+  <div class="note-box" style="margin-top:16px;">
+    <strong>How to handle a red flag:</strong> "Running a lift test here would likely return a null result because of [no baseline data / budget / contamination]. We don't want a read that understates the campaign's real impact. Here's what we'd recommend instead: [3P attribution via Gamesight / Quest engagement metrics / revisit with a longer flight and pre-period data]."
+  </div>
+
+  <div style="margin-top:32px;">
+    <h2 style="font-size:17px;margin-bottom:16px;">Pre-sale checklist</h2>
+    <ul class="checklist">
+      <li><div class="check-icon ok">✓</div> Discord is 25%+ of their in-market spend for the KPI being measured</li>
+      <li><div class="check-icon ok">✓</div> Advertiser can share daily DMA-level activation data starting 2+ weeks before launch</li>
+      <li><div class="check-icon ok">✓</div> Advertiser agrees to gate <em>both</em> paid targeting and earned Quest impressions in holdout markets</li>
+      <li><div class="check-icon ok">✓</div> Campaign runs at least 2-3 weeks with enough budget to drive measurable lift</li>
+      <li><div class="check-icon warn">!</div> Other media running concurrently in holdout? → Flag to DS, results will need caveats</li>
+      <li><div class="check-icon warn">!</div> First time on Discord in 2+ years? → Need calibration week before holdout starts</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ── TAB 5: MEASUREMENT OPTIONS ── -->
+<div id="tab-options" class="tab-panel">
+  <p class="section-label">Incrementality measurement</p>
+  <h2>What are the options — and which should you recommend?</h2>
+  <p class="lead">Geo lift is one of several ways to measure incrementality. Each has different requirements, accuracy, and fit for Discord. Set the right expectations with advertisers before a test is scoped.</p>
+
+  <div style="display:grid;gap:16px;margin-bottom:32px;">
+
+    <!-- OPTION 1 -->
+    <div style="background:var(--surface);border:1.5px solid #bbf7d0;border-radius:12px;padding:20px 24px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:0.06em;">RANKED #1</span>
+            <span style="font-size:15px;font-weight:600;color:var(--text);">3P Attribution — Gamesight, AppsFlyer, Adjust</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);">Correlation-based · Low friction · Works today</div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:var(--text);line-height:1.6;margin-bottom:10px;">The default for most Discord campaigns. The advertiser's MMP tracks installs and ties them back to Discord touchpoints via click and view-through attribution. Not true incrementality — it still overcounts — but with proper deduplication across channels it's directionally reliable and operationally easy.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;">
+        <div><span style="color:#166534;font-weight:500;">✓ Works for any campaign size or length</span><br><span style="color:var(--muted);">No holdout, no data sharing required</span></div>
+        <div><span style="color:#ef4444;font-weight:500;">✗ Not causal — can't prove Discord caused the install</span><br><span style="color:var(--muted);">Overcounts if other channels run concurrently</span></div>
+      </div>
+      <div style="margin-top:12px;background:var(--bg);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--muted);">
+        <strong style="color:var(--text);">Right expectation to set:</strong> "This tells us how many installs touched a Discord ad. It doesn't prove Discord was the reason they installed."
+      </div>
+    </div>
+
+    <!-- OPTION 2 -->
+    <div style="background:var(--surface);border:1.5px solid #bbf7d0;border-radius:12px;padding:20px 24px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:0.06em;">RANKED #2</span>
+            <span style="font-size:15px;font-weight:600;color:var(--text);">Brand Lift Study — Kantar BLS</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);">Survey-based · Upper funnel · Discord-native</div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:var(--text);line-height:1.6;margin-bottom:10px;">Surveys exposed vs. unexposed users on awareness, consideration, and purchase intent. Discord runs these natively via Kantar. Best for upper-funnel campaigns where the goal is brand impact, not installs. Doesn't answer the install incrementality question but is the cleanest signal for awareness lift.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;">
+        <div><span style="color:#166534;font-weight:500;">✓ Clean methodology, Discord runs it natively</span><br><span style="color:var(--muted);">Good complement to attribution data</span></div>
+        <div><span style="color:#ef4444;font-weight:500;">✗ Measures intent, not installs or revenue</span><br><span style="color:var(--muted);">Requires minimum impression threshold to run</span></div>
+      </div>
+      <div style="margin-top:12px;background:var(--bg);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--muted);">
+        <strong style="color:var(--text);">Right expectation to set:</strong> "This proves Discord moved the needle on awareness and intent. It does not directly measure installs or ROAS."
+      </div>
+    </div>
+
+    <!-- OPTION 3 -->
+    <div style="background:var(--surface);border:1.5px solid #fde68a;border-radius:12px;padding:20px 24px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:0.06em;">RANKED #3</span>
+            <span style="font-size:15px;font-weight:600;color:var(--text);">Geo Lift Test — DMA holdout</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);">Causal · High setup bar · Discord-supported</div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:var(--text);line-height:1.6;margin-bottom:10px;">The closest Discord can get to a true causal read on install incrementality. Splits markets into exposed and holdout groups — the difference in activations is Discord's lift. Produces a defensible, causal number. But it has the highest setup requirements of any option on this list and is structurally harder for Discord than for a walled-garden platform.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;">
+        <div><span style="color:#166534;font-weight:500;">✓ True causal estimate of install lift</span><br><span style="color:var(--muted);">Platform-independent, privacy-safe</span></div>
+        <div><span style="color:#ef4444;font-weight:500;">✗ Requires baseline data, long flights, meaningful budget</span><br><span style="color:var(--muted);">Discord is often too small a share of spend to detect lift</span></div>
+      </div>
+      <div style="margin-top:12px;background:var(--bg);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--muted);">
+        <strong style="color:var(--text);">Right expectation to set:</strong> "This can prove Discord caused installs — but only if the setup is clean. A bad setup returns a null result that makes Discord look like it doesn't work, even if it does."
+      </div>
+    </div>
+
+    <!-- OPTION 4 -->
+    <div style="background:var(--surface);border:1.5px solid #e5e3de;border-radius:12px;padding:20px 24px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <span style="background:var(--bg);color:var(--muted);font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:0.06em;">RANKED #4</span>
+            <span style="font-size:15px;font-weight:600;color:var(--text);">Media Mix Modeling (MMM)</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);">Retrospective · No test design · Requires sustained spend</div>
+        </div>
+      </div>
+      <div style="font-size:14px;color:var(--text);line-height:1.6;margin-bottom:10px;">Uses 12-24 months of historical data across all channels to model each channel's contribution via regression. No holdout or test design needed — runs on data the advertiser already has. But Discord needs to be a large enough and consistent enough line item to appear as a clean signal. At low or sporadic spend levels, Discord gets lost in the noise.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;">
+        <div><span style="color:#166534;font-weight:500;">✓ No test friction — works on historical data</span><br><span style="color:var(--muted);">Covers all channels in one model</span></div>
+        <div><span style="color:#ef4444;font-weight:500;">✗ Discord often too small to get a clean coefficient</span><br><span style="color:var(--muted);">Backward-looking — can't inform in-flight decisions</span></div>
+      </div>
+      <div style="margin-top:12px;background:var(--bg);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--muted);">
+        <strong style="color:var(--text);">Right expectation to set:</strong> "MMM can validate Discord's contribution over time, but only once the advertiser has run enough sustained spend for Discord to register as a meaningful signal in the model."
+      </div>
+    </div>
+
+
+  </div>
+
+  <div class="note-box">
+    <strong>Default recommendation for most deals:</strong> Start with 3P attribution (Gamesight / AppsFlyer) as the baseline measurement. Layer in Kantar BLS if the campaign has an upper-funnel awareness goal. Reserve geo lift for strategic accounts with clean setups, long flights, and meaningful Discord-share of spend. Don't proactively pitch geo lift into every deal — a failed test is worse than no test.
+  </div>
+</div>
+
+<!-- ── TAB 6: HOYO ── -->
+<div id="tab-hoyo" class="tab-panel">
+  <p class="section-label">Example test design</p>
+  <h2>The 3-week design for a lapsed advertiser</h2>
+  <p class="lead">This example covers a lapsed advertiser with no recent Discord history. No historical DMA-level data exists, which changes the design — a calibration week is needed to replace the missing match data before the holdout starts.</p>
+
+  <table>
+    <thead>
+      <tr><th>Week</th><th>What runs</th><th>Purpose</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="tag blue">Week 1</span></td>
+        <td>Ads run in <strong>all DMAs</strong></td>
+        <td style="color:var(--muted);font-size:13px;">Collect advertiser-specific Discord delivery data by market — no prior data exists to match on</td>
+      </tr>
+      <tr>
+        <td><span class="tag amber">Week 2</span></td>
+        <td>No ads — analysis runs</td>
+        <td style="color:var(--muted);font-size:13px;">GTM DS runs propensity score matching to pair exposed vs. holdout DMAs on baseline activation rates</td>
+      </tr>
+      <tr>
+        <td><span class="tag green">Week 3</span></td>
+        <td>Ads pause in ~20% of DMAs</td>
+        <td style="color:var(--muted);font-size:13px;">Measure the activation difference between the two groups — this is the lift read</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note-box">
+    <strong>Why 3 weeks instead of 1?</strong> The calibration week (Week 1) replaces the missing historical data. Without it, DMA groupings are poorly matched and results are directional at best. With it, the lift estimate is significantly more defensible to the advertiser's internal teams.
+  </div>
+
+  <div style="margin-top:32px;">
+    <h2 style="font-size:17px;margin-bottom:4px;">What we need from the advertiser</h2>
+    <p style="font-size:14px;color:var(--muted);margin-bottom:16px;">Without DMA-level data, we can only report on Discord-side metrics (Quest completions, CTR) — not actual game lift.</p>
+    <table>
+      <thead>
+        <tr><th>Data</th><th>Granularity</th><th>Window</th><th>Required?</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Game activations (installs / first launches)</td>
+          <td>Daily by DMA</td>
+          <td>2 weeks pre-campaign through end of test</td>
+          <td><span class="tag red">Required</span></td>
+        </tr>
+        <tr>
+          <td>In-game revenue</td>
+          <td>Daily by DMA</td>
+          <td>Same window</td>
+          <td><span class="tag green">Optional</span></td>
+        </tr>
+        <tr>
+          <td>Organic suppression agreement</td>
+          <td>—</td>
+          <td>Before launch</td>
+          <td><span class="tag amber">Recommended</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="margin-top:32px;">
+    <h2 style="font-size:17px;margin-bottom:16px;">Organic suppression: the tradeoff</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div class="metric-card" style="border-color:#bbf7d0;background:#f0fdf4;">
+        <div class="label" style="color:#166534;">Suppress organic ✓ Recommended</div>
+        <div style="font-size:14px;color:#166534;margin-top:8px;">Quest links are invalidated for holdout users. Clean causal estimate — paid + organic vs. neither.</div>
+        <div style="font-size:13px;color:#4ade80;margin-top:8px;">Minor UX disruption for holdout users who receive a shared Quest link.</div>
+      </div>
+      <div class="metric-card" style="border-color:#fde68a;background:#fffbeb;">
+        <div class="label" style="color:#92400e;">Allow organic</div>
+        <div style="font-size:14px;color:#78350f;margin-top:8px;">No user disruption. But lift estimate is a conservative lower bound — paid vs. organic baseline.</div>
+        <div style="font-size:13px;color:#d97706;margin-top:8px;">Results are directional only. Likely to understate Discord's true impact.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<footer>
+  <span>GTM Data Science · Discord</span>
+  <span>Questions: Discord GTM Data Science</span>
+</footer>
+
+<script>
+function switchTab(t) {
+  const tabs = ['map','chart','did','flags','hoyo','options'];
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', tabs[i]===t));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-'+t).classList.add('active');
+  if (t === 'chart' && !window._chartBuilt) buildChart();
+}
+
+// DMA MAP
+// Holdout DMAs (~20%): geographically dispersed set representing ~42 of ~210 DMAs
+const holdoutDmas = new Set([
+  'Nashville','Salt Lake City','New Orleans','Memphis','Oklahoma City',
+  'Albuquerque-Santa Fe','Richmond-Petersburg','Greenville-Spart-Ashevll-And',
+  'Harrisburg-Lncstr-Leb-York','Wilkes Barre-Scranton',
+  'Roanoke-Lynchburg','Chattanooga','Knoxville','Lexington',
+  'Des Moines-Ames','Omaha','Wichita-Hutchinson Plus','Tulsa',
+  'El Paso (Las Cruces)','Tucson (Sierra Vista)','Boise',
+  'Spokane','Eugene','Medford-Klamath Falls','Honolulu',
+  'Anchorage','Fargo-Valley City','Sioux Falls(Mitchell)',
+  'Rapid City','Billings','Missoula','Idaho Falls-Pocatllo(Jcksn)',
+  'Butte-Bozeman','Great Falls','Helena','Minot-Bismarck-Dickinson(Wlstn)',
+  'Marquette','Green Bay-Appleton','La Crosse-Eau Claire',
+  'Huntsville-Decatur (Flor)','Mobile-Pensacola (Ft Walt)'
+]);
+
+function loadDmaMap() {
+  const container = document.getElementById('map-container');
+  const W = Math.min(container.offsetWidth || 860, 860);
+  const H = Math.round(W * 0.60);
+
+  d3.json('https://cdn.jsdelivr.net/gh/simzou/nielsen-dma/nielsentopo.json').then(dmaData => {
+    const svg = d3.select('#map-container').append('svg')
+      .attr('width','100%').attr('viewBox',`0 0 ${W} ${H}`);
+
+    // Find the object key (usually 'nielsen_dma' or first key)
+    const objKey = Object.keys(dmaData.objects)[0];
+    const features = topojson.feature(dmaData, dmaData.objects[objKey]).features;
+
+    const proj = d3.geoAlbersUsa().scale(W * 1.25).translate([W/2, H/2]);
+    const path = d3.geoPath(proj);
+
+    // Try common property names for DMA name
+    const getName = d => {
+      const p = d.properties;
+      return p.DMA || p.dma || p.NAME || p.name || p.DMAName || p.dmaname || '';
+    };
+
+    svg.selectAll('path')
+      .data(features)
+      .join('path')
+      .attr('d', path)
+      .attr('fill', d => holdoutDmas.has(getName(d)) ? '#F59E0B' : '#5865F2')
+      .attr('fill-opacity', d => holdoutDmas.has(getName(d)) ? 0.75 : 0.6)
+      .attr('stroke', 'white')
+      .attr('stroke-width', 0.4)
+      .append('title')
+      .text(d => {
+        const name = getName(d);
+        return `${name} — ${holdoutDmas.has(name) ? 'Holdout' : 'Exposed'}`;
+      });
+
+  }).catch(() => {
+    // Fallback to county-level approximation
+    d3.json('https://cdn.jsdelivr.net/npm/us-atlas@3/counties-10m.json').then(us => {
+      const svg = d3.select('#map-container').append('svg')
+        .attr('width','100%').attr('viewBox',`0 0 ${W} ${H}`);
+      const proj = d3.geoAlbersUsa().scale(W*1.25).translate([W/2, H/2]);
+      const path = d3.geoPath(proj);
+      // Color by county FIPS mod to approximate ~20% holdout
+      svg.selectAll('path')
+        .data(topojson.feature(us, us.objects.counties).features)
+        .join('path').attr('d', path)
+        .attr('fill', d => (parseInt(d.id) % 5 === 0) ? '#F59E0B' : '#5865F2')
+        .attr('fill-opacity', d => (parseInt(d.id) % 5 === 0) ? 0.72 : 0.6)
+        .attr('stroke','white').attr('stroke-width', 0.3);
+      container.insertAdjacentHTML('beforeend', '<p style="font-size:11px;color:#6b6962;margin-top:6px;font-style:italic;">County-level fallback shown. Hover unavailable.</p>');
+    });
+  });
+}
+loadDmaMap();
+
+// CHART
+function buildChart() {
+  window._chartBuilt = true;
+  const labels = ['-14','-12','-10','-8','-6','-4','-2','Launch','2','4','6','8','10','12','14'];
+  const exposed = [820,835,828,845,830,852,848,860,920,975,1040,1100,1150,1175,1200];
+  const holdout = [815,830,822,840,835,850,845,858,870,880,892,900,912,918,1020];
+  const liftFill = labels.map((_,i) => i < 7 ? null : exposed[i]);
+  const liftBase = labels.map((_,i) => i < 7 ? null : holdout[i]);
+
+  new Chart(document.getElementById('liftChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Exposed', data: exposed,
+          borderColor: '#5865F2', backgroundColor: 'rgba(88,101,242,0.07)',
+          borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: '#5865F2',
+          fill: false, tension: 0.3
+        },
+        {
+          label: 'Holdout', data: holdout,
+          borderColor: '#F59E0B', backgroundColor: 'rgba(245,158,11,0.07)',
+          borderDash: [6,4], borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#F59E0B',
+          fill: false, tension: 0.3
+        },
+        {
+          label: 'Lift', data: liftFill,
+          borderColor: 'transparent', backgroundColor: 'rgba(239,68,68,0.10)',
+          fill: { target: 3, above: 'rgba(239,68,68,0.12)' },
+          borderWidth: 0, pointRadius: 0, tension: 0.3
+        },
+        {
+          label: '_base', data: liftBase,
+          borderColor: 'transparent', backgroundColor: 'transparent',
+          borderWidth: 0, pointRadius: 0, tension: 0.3
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.dataset.label.startsWith('_') ? null : `${ctx.dataset.label}: ${Math.round(ctx.parsed.y).toLocaleString()}`
+          },
+          filter: item => !item.dataset.label.startsWith('_') && item.dataset.label !== 'Lift'
+        },
+        annotation: {}
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Days relative to campaign launch', color: '#6b6962', font: { size: 12, family: "'DM Sans', sans-serif" } },
+          ticks: { color: '#6b6962', font: { size: 11 }, maxRotation: 0, autoSkip: false,
+            callback: (v, i) => i === 7 ? '▼ Launch' : labels[i] },
+          grid: { color: 'rgba(0,0,0,0.05)' }
+        },
+        y: {
+          title: { display: true, text: 'Daily game activations', color: '#6b6962', font: { size: 12, family: "'DM Sans', sans-serif" } },
+          ticks: { color: '#6b6962', font: { size: 11 }, callback: v => v.toLocaleString() },
+          grid: { color: 'rgba(0,0,0,0.05)' },
+          min: 700
+        }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
